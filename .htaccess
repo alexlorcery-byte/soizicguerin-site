@@ -1,0 +1,6 @@
+# Une seule adresse pour le site : https://www.soizicguerin.fr
+# (http et soizicguerin.fr sans www y sont redirigés)
+RewriteEngine On
+RewriteCond %{SERVER_PORT} 80 [OR]
+RewriteCond %{HTTP_HOST} !^www\.soizicguerin\.fr$ [NC]
+RewriteRule ^(.*)$ https://www.soizicguerin.fr/$1 [R=301,L]
