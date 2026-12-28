@@ -28,18 +28,30 @@ jobs:
       - name: Installer lftp
         run: sudo apt-get update -qq && sudo apt-get install -y -qq lftp
 
-      - name: Envoyer le site dans le dossier www (SFTP)
+      - name: Envoyer le site dans le dossier www
         env:
-          SFTP_HOST: ftp.cluster121.hosting.ovh.net
-          SFTP_USER: soizict
+          FTP_USER: soizict
           LFTP_PASSWORD: ${{ secrets.OVH_FTP_PASSWORD }}
         run: |
           if [ -z "$LFTP_PASSWORD" ]; then
             echo "::warning::Secret OVH_FTP_PASSWORD absent : rien n'a été envoyé."
             exit 0
           fi
-          lftp -c "set sftp:auto-confirm yes; set net:max-retries 2; set net:timeout 30; \
-            open --env-password -u $SFTP_USER sftp://$SFTP_HOST; \
-            mirror --reverse --delete --verbose --parallel=4 \
-              --exclude-glob .git/ --exclude-glob .github/ --exclude-glob .gitignore \
-              ./ www/"
+          # Connexions chiffrées uniquement : SFTP, puis FTP avec TLS obligatoire.
+          envoyer() {
+            lftp -c "set sftp:auto-confirm yes; set ftp:ssl-force true; set ftp:ssl-protect-data true; \
+              set net:max-retries 1; set net:timeout 30; \
+              open --env-password -u $FTP_USER $1; \
+              mirror --reverse --delete --verbose --parallel=4 \
+                --exclude-glob .git/ --exclude-glob .github/ --exclude-glob .gitignore \
+                ./ www/"
+          }
+          for url in sftp://ssh.cluster121.hosting.ovh.net sftp://ftp.cluster121.hosting.ovh.net ftp://ftp.cluster121.hosting.ovh.net; do
+            echo "Essai : $url"
+            if envoyer "$url"; then
+              echo "Envoi réussi via $url"
+              exit 0
+            fi
+          done
+          echo "::error::Connexion refusée sur toutes les adresses : vérifier le mot de passe FTP (OVH) et le secret OVH_FTP_PASSWORD."
+          exit 1
